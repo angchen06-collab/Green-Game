@@ -2230,6 +2230,22 @@ async function pollCloudState() {
         }
       }
 
+      // If student already moved ahead into local Part 2 after finishing Part 1's last question,
+      // do not pull them back to Part 1 while teacher is still wrapping up that last question.
+      const teacherStillOnLastP1 = (
+        Number(remote.level || 1) === Number(currentLevel) &&
+        Number(remote.part || 1) === 1 &&
+        Number(remote.index || 0) >= (questions.length - 1)
+      );
+      if (stuInLocalPart2 && teacherStillOnLastP1) {
+        renderStudentView();
+        return;
+      }
+      if (stuInLocalPart2 && !teacherStillOnLastP1) {
+        // Teacher moved to a new level/part or reset the game
+        stuInLocalPart2 = false;
+      }
+
       roomState.level = remote.level || 1;
       roomState.part = remote.part || 1;
       roomState.index = typeof remote.index === "number" ? remote.index : 0;
@@ -3402,6 +3418,25 @@ function stuResetForNewQuestion() {
   document.getElementById("stu-timer-bar-wrap").classList.remove("show", "warn", "danger");
 }
 
+let stuInLocalPart2 = false;
+
+function studentEnterPart2(lvl) {
+  stopPreviewRecording(true);
+  if (mediaRecorder && mediaRecorder.state === "recording") stopRecording(true);
+  clearInterval(stuPersonalTimerInterval);
+  stuInLocalPart2 = true;
+  currentLevel = lvl;
+  currentPart = 2;
+  roomState.level = lvl;
+  roomState.part = 2;
+  roomState.phase = "part2";
+  roomState.questionId = lvl === 1 ? "L1-P2" : "L2-P2";
+  stuCompletedThisRound = false;
+  stuIsTimedOut = false;
+  p2RenderedForKey = "";
+  renderStudentView();
+}
+
 function renderStudentView() {
   const isPart2 = currentPart === 2 || roomState.phase === "part2";
   document.getElementById("stu-progress").textContent = isPart2
@@ -3490,16 +3525,22 @@ function renderStudentView() {
     if (isLastOfLevel) {
       const rankEn = (st && st.rank) ? `Rank #${st.rank}` : "Finished";
       const ptsEn = (st && st.pointsEarned) ? `+${st.pointsEarned} pts` : "";
+      const nextStageTitle = currentLevel === 1
+        ? "⭐ Bonus Stage: Show & Tell"
+        : "👑 Final Stage: Green Hero Pledge";
       document.getElementById("stu-done-title").innerHTML =
-        `🎉 Congratulations! Level ${currentLevel} Finished!<div style="font-size:32px; color:#d97706; margin:8px 0;">🏆 Score: ${totalPts} pts</div>`;
+        `🎉 Stage ${currentLevel} Clear!<div style="font-size:32px; color:#d97706; margin:8px 0;">🏆 Score: ${totalPts} pts</div>`;
       document.getElementById("stu-done-sub").textContent =
-        `Last Q: ${rankEn}${ptsEn ? " (" + ptsEn + ")" : ""} | Great job! You can exit now.`;
-      const exitBtn = document.createElement("button");
-      exitBtn.className = "rec-btn rec-confirm";
-      exitBtn.style.background = "#1b6b43";
-      exitBtn.textContent = "🚪 Exit";
-      exitBtn.onclick = () => studentExitLevel(totalPts);
-      actEl.appendChild(exitBtn);
+        `Last Q: ${rankEn}${ptsEn ? " (" + ptsEn + ")" : ""} | Ready for the next mission: ${nextStageTitle}!`;
+      const nextStageBtn = document.createElement("button");
+      nextStageBtn.className = "rec-btn rec-confirm";
+      nextStageBtn.style.background = currentLevel === 1 ? "#f2994a" : "#7c3aed";
+      nextStageBtn.style.fontSize = "17px";
+      nextStageBtn.textContent = currentLevel === 1
+        ? "⭐ Go to Bonus Stage: Show & Tell ➡️"
+        : "👑 Go to Final Stage: Green Hero Pledge ➡️";
+      nextStageBtn.onclick = () => studentEnterPart2(currentLevel);
+      actEl.appendChild(nextStageBtn);
     } else {
       document.getElementById("stu-done-title").textContent = `🎉 完成！${rankText} ${ptsText}`;
       document.getElementById("stu-done-sub").textContent = `目前總分 ${totalPts} 分，請看大螢幕等待老師進入下一題！`;
@@ -3527,16 +3568,22 @@ function renderStudentView() {
       answerStage.style.display = "none";
     }
     if (isLastOfLevel) {
+      const nextStageTitle = currentLevel === 1
+        ? "⭐ Bonus Stage: Show & Tell"
+        : "👑 Final Stage: Green Hero Pledge";
       document.getElementById("stu-done-title").innerHTML =
-        `🎉 Congratulations! Level ${currentLevel} Finished!<div style="font-size:32px; color:#d97706; margin:8px 0;">🏆 Score: ${totalPts} pts</div>`;
+        `🎉 Stage ${currentLevel} Clear!<div style="font-size:32px; color:#d97706; margin:8px 0;">🏆 Score: ${totalPts} pts</div>`;
       document.getElementById("stu-done-sub").textContent =
-        `Time's up on the last question! Great job! You can exit now.`;
-      const exitBtn = document.createElement("button");
-      exitBtn.className = "rec-btn rec-confirm";
-      exitBtn.style.background = "#1b6b43";
-      exitBtn.textContent = "🚪 Exit";
-      exitBtn.onclick = () => studentExitLevel(totalPts);
-      actEl.appendChild(exitBtn);
+        `Time's up on the last question! Next mission: ${nextStageTitle}!`;
+      const nextStageBtn = document.createElement("button");
+      nextStageBtn.className = "rec-btn rec-confirm";
+      nextStageBtn.style.background = currentLevel === 1 ? "#f2994a" : "#7c3aed";
+      nextStageBtn.style.fontSize = "17px";
+      nextStageBtn.textContent = currentLevel === 1
+        ? "⭐ Go to Bonus Stage: Show & Tell ➡️"
+        : "👑 Go to Final Stage: Green Hero Pledge ➡️";
+      nextStageBtn.onclick = () => studentEnterPart2(currentLevel);
+      actEl.appendChild(nextStageBtn);
     } else {
       document.getElementById("stu-done-title").textContent = "⏱️ 20 秒答題時間已到！";
       document.getElementById("stu-done-sub").textContent = "已停止作答，請等待老師進入下一題。";
