@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Green Consumption Detective Game — 教師控制端 / 學生搶答端</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 <script>
   // Lock student view immediately BEFORE body paints so there is zero flash of Teacher controls
   (function () {
@@ -1720,6 +1722,7 @@
 <script>
 const TARGET_SPREADSHEET_ID = "1m5AOarlmCHaMs01X3E2dE2etMLYC9IOvp2CNnfDJ2Z4";
 const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbwPDfo647-WazlDefT3jV2YTsTOfuxyFIMN3C15qbpYEs107J4Io2aPsWfCPqXke8I/exec";
+const FIREBASE_DB_URL = "https://green--game-default-rtdb.asia-southeast1.firebasedatabase.app";
 const STORAGE_KEY_SETTINGS = "green_detective_20p_settings_v1";
 const STORAGE_KEY_ROOM = "green_detective_room_state_v2";
 const READING_DURATION_SEC = 10;
@@ -1976,19 +1979,26 @@ function createDefaultNames() {
 let selectedSchool = "FA";
 
 function selectSchool(code) {
-  selectedSchool = code;
+  const safeCode = (code === "SP") ? "SP" : "FA";
+  selectedSchool = safeCode;
+  try { localStorage.setItem("green_detective_school", safeCode); } catch (e) {}
   const faBtn = document.getElementById("school-btn-fa");
   const spBtn = document.getElementById("school-btn-sp");
   if (faBtn) {
-    faBtn.style.background = code === "FA" ? "#2f80ed" : "#eef6ff";
-    faBtn.style.color = code === "FA" ? "#ffffff" : "#165396";
+    faBtn.style.background = safeCode === "FA" ? "#2f80ed" : "#eef6ff";
+    faBtn.style.color = safeCode === "FA" ? "#ffffff" : "#165396";
   }
   if (spBtn) {
-    spBtn.style.background = code === "SP" ? "#1b6b43" : "#f4fbf7";
-    spBtn.style.color = code === "SP" ? "#ffffff" : "#1b6b43";
+    spBtn.style.background = safeCode === "SP" ? "#1b6b43" : "#f4fbf7";
+    spBtn.style.color = safeCode === "SP" ? "#ffffff" : "#1b6b43";
   }
   settings.sessionName = defaultSessionName();
-  showToast(code === "FA" ? "🏫 已切換為：福安國小 (FA)" : "🏫 已切換為：上平國小 (SP)");
+  // Switch Firebase live room to rooms/FA or rooms/SP immediately!
+  if (fbEnabled) {
+    window.__teacherAdoptedCloud = false;
+    attachFirebaseRoomListeners();
+  }
+  showToast(safeCode === "FA" ? "🏫 已切換獨立房間：福安國小 (FA)" : "🏫 已切換獨立房間：上平國小 (SP)");
 }
 
 function defaultSessionName() {
@@ -2130,7 +2140,327 @@ function broadcastRoomState(opts = {}) {
   }
 }
 
+// ==================== Firebase 0.1s WebSocket Real-Time Engine ====================
+let fbDb = null;
+let fbEnabled = false;
+let fbActiveRoomRef = null;
+
+function initFirebaseRealtime() {
+  try {
+    if (typeof firebase === "undefined" || !FIREBASE_DB_URL) return false;
+    if (!firebase.apps || !firebase.apps.length) {
+      firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
+    }
+    fbDb = firebase.database();
+    fbEnabled = true;
+
+    // Show live server clock offset for razor-sharp synchronized countdowns
+    fbDb.ref(".info/serverTimeOffset").on("value", (snap) => {
+      const off = snap.val();
+      if (typeof off === "number") serverClockOffsetMs = off;
+    });
+
+    const pill = document.getElementById("cloud-status-pill");
+    if (pill) {
+      pill.textContent = `⚡ Firebase 0.1秒同步 (${selectedSchool})`;
+      pill.classList.add("connected");
+    }
+    attachFirebaseRoomListeners();
+    return true;
+  } catch (e) {
+    fbEnabled = false;
+    return false;
+  }
+}
+
+function getFirebaseRoomRef() {
+  const code = (selectedSchool === "SP") ? "SP" : "FA";
+  return fbDb.ref(`rooms/${code}`);
+}
+
+function attachFirebaseRoomListeners() {
+  if (!fbEnabled || !fbDb) return;
+  if (fbActiveRoomRef) {
+    try { fbActiveRoomRef.off(); } catch (e) {}
+  }
+  const pill = document.getElementById("cloud-status-pill");
+  if (pill) pill.textContent = `⚡ Firebase 0.1秒同步 (${selectedSchool})`;
+
+  const roomRef = getFirebaseRoomRef();
+  fbActiveRoomRef = roomRef;
+
+  roomRef.on("value", (snap) => {
+    const val = snap.val();
+    if (!val) return;
+    applyRemoteRoomPayload({
+      roomState: {
+        ...(val.meta || {}),
+        studentStates: val.students || {}
+      },
+      scores: val.scores || new Array(20).fill(0)
+    });
+  });
+}
+
+function fbPushRoomMeta(roomMeta, resetRound, clearOnline) {
+  if (!fbEnabled || !fbDb) return;
+  const roomRef = getFirebaseRoomRef();
+  if (resetRound) {
+    const updates = {
+      meta: roomMeta,
+      rankCounter: 0
+    };
+    if (clearOnline) {
+      updates.students = null;
+      updates.scores = new Array(20).fill(0);
+    } else {
+      // Keep online flags & custom names across questions
+      const nextStudents = {};
+      Object.keys(roomState.studentStates || {}).forEach(k => {
+        const st = roomState.studentStates[k];
+        if (st && st.online) {
+          nextStudents[k] = {
+            online: true,
+            status: "waiting",
+            playerName: st.playerName || "",
+            joinedAt: st.joinedAt || Date.now()
+          };
+        }
+      });
+      updates.students = nextStudents;
+      updates.scores = scores;
+    }
+    roomRef.update(updates).catch(() => {});
+  } else {
+    roomRef.child("meta").set(roomMeta).catch(() => {});
+    roomRef.child("scores").set(scores).catch(() => {});
+  }
+}
+
+function fbPushStudentState(playerIdx, stateObj) {
+  if (!fbEnabled || !fbDb) return;
+  if (playerIdx === null || playerIdx === undefined || playerIdx < 0 || playerIdx >= 20) return;
+  const roomRef = getFirebaseRoomRef();
+  const safeObj = {
+    ...stateObj,
+    playerName: (stateObj && stateObj.playerName) || settings.playerNames[playerIdx] || "",
+    updatedAt: Date.now()
+  };
+  roomRef.child(`students/${playerIdx}`).update(safeObj).catch(() => {});
+}
+
+async function fbClaimRankAndScore(playerIdx, participantCount, audioDurationSec) {
+  if (!fbEnabled || !fbDb) return null;
+  const roomRef = getFirebaseRoomRef();
+  const tx = await roomRef.child("rankCounter").transaction(curr => (Number(curr) || 0) + 1);
+  const rank = tx.snapshot.val() || 1;
+  const pts = Math.max(1, participantCount - (rank - 1));
+  const scoreTx = await roomRef.child(`scores/${playerIdx}`).transaction(curr => (Number(curr) || 0) + pts);
+  const totalScore = scoreTx.snapshot.val() || pts;
+  await roomRef.child(`students/${playerIdx}`).update({
+    online: true,
+    status: "done",
+    rank,
+    pointsEarned: pts,
+    totalScore,
+    audioDurationSec: Number(audioDurationSec) || 0,
+    playerName: settings.playerNames[playerIdx] || "",
+    updatedAt: Date.now()
+  });
+  return { rank, pointsEarned: pts, totalScore };
+}
+
+function applyRemoteRoomPayload(data) {
+  if (!data || !data.roomState) return;
+  const remote = data.roomState;
+  if (Array.isArray(data.scores) && data.scores.length === 20) {
+    for (let i = 0; i < 20; i++) scores[i] = Number(data.scores[i]) || 0;
+  }
+
+  if (currentRole === "student") {
+    const prevQid = roomState.questionId;
+    const prevVer = roomState.roundVersion;
+    const prevPhase = roomState.phase;
+
+    const teacherStillOnLastP1 = (
+      Number(remote.level || 1) === Number(currentLevel) &&
+      Number(remote.part || 1) === 1 &&
+      Number(remote.index || 0) >= (questions.length - 1)
+    );
+    if (stuInLocalPart2 && teacherStillOnLastP1) {
+      renderStudentView();
+      return;
+    }
+    if (stuInLocalPart2 && !teacherStillOnLastP1) {
+      stuInLocalPart2 = false;
+    }
+
+    if (remote.className !== undefined) settings.className = remote.className;
+    if (remote.participantCount >= 1 && remote.participantCount <= 20) settings.participantCount = remote.participantCount;
+    if (remote.sessionName) settings.sessionName = remote.sessionName;
+    if (Array.isArray(remote.playerNames) && remote.playerNames.length > 0) {
+      for (let i = 0; i < Math.min(20, remote.playerNames.length); i++) {
+        if (i === stuSeatIdx && settings.playerNames[i] && settings.playerNames[i] !== `${String(i + 1).padStart(2, '0')}號學生`) {
+          continue;
+        }
+        if (remote.playerNames[i]) settings.playerNames[i] = remote.playerNames[i];
+      }
+    }
+
+    roomState.level = remote.level || 1;
+    roomState.part = remote.part || 1;
+    roomState.index = typeof remote.index === "number" ? remote.index : 0;
+    roomState.questionId = remote.questionId || "L1-Q1";
+    roomState.phase = remote.phase || "idle";
+    roomState.phaseEndsAt = remote.phaseEndsAt || 0;
+    roomState.roundVersion = remote.roundVersion || 1;
+    roomState.studentStates = remote.studentStates || {};
+
+    currentLevel = roomState.level;
+    currentPart = roomState.part;
+    questions = currentLevel === 1 ? level1Questions : level2Questions;
+    currentIndex = roomState.index;
+
+    if (prevQid !== roomState.questionId || prevVer !== roomState.roundVersion) {
+      stuResetForNewQuestion();
+      renderStudentSeatGrid();
+    }
+    if (prevPhase !== "buzzing" && roomState.phase === "buzzing") {
+      playTone("go");
+    }
+    renderStudentView();
+  } else if (currentRole === "teacher") {
+    if (!window.__teacherAdoptedCloud) {
+      window.__teacherAdoptedCloud = true;
+      if (Number(remote.roundVersion) > Number(roomState.roundVersion)) {
+        roomState.level = remote.level || 1;
+        roomState.part = remote.part || 1;
+        roomState.index = typeof remote.index === "number" ? remote.index : 0;
+        roomState.questionId = remote.questionId || "L1-Q1";
+        roomState.phase = remote.phase || "idle";
+        roomState.phaseEndsAt = remote.phaseEndsAt || 0;
+        roomState.roundVersion = remote.roundVersion || 1;
+        currentLevel = roomState.level;
+        currentPart = roomState.part;
+        questions = currentLevel === 1 ? level1Questions : level2Questions;
+        currentIndex = roomState.index;
+        updateLevelPartButtons();
+        renderTeacherStageVisibility();
+        if (roomState.phase === "part2" || roomState.index > 0 || roomState.phase === "ended") {
+          const staleEl = document.getElementById("stale-session-banner");
+          const staleTxt = document.getElementById("stale-session-text");
+          if (staleEl && staleTxt) {
+            staleTxt.textContent = `⚠️ 偵測到 [${selectedSchool}] 房間還停留在上一場（${roomState.questionId} · ${remote.sessionName || "舊場次"}）！給新班級玩之前，請先按「開始新班級」！`;
+            staleEl.style.display = "flex";
+          }
+        }
+        renderTeacherQuestion();
+      }
+    }
+
+    if (remote.studentStates) {
+      const sameRound = Number(remote.roundVersion) === Number(roomState.roundVersion);
+      const roundRecs = getCurrentRoundRecords();
+      Object.keys(remote.studentStates).forEach(k => {
+        const idx = Number(k);
+        const rs = remote.studentStates[k];
+        if (!rs) return;
+        const local = roomState.studentStates[idx] || {};
+        const mergedName = (rs.playerName && rs.playerName.trim()) ? rs.playerName.trim() : (local.playerName || settings.playerNames[idx]);
+        const defLabel = `${String(idx + 1).padStart(2, '0')}號學生`;
+        if (mergedName && mergedName !== defLabel) settings.playerNames[idx] = mergedName;
+
+        if (!sameRound) {
+          roomState.studentStates[idx] = {
+            ...local,
+            online: Boolean(rs.online),
+            playerName: mergedName,
+            joinedAt: rs.joinedAt || local.joinedAt || 0
+          };
+          return;
+        }
+        if (local.status === "done" && rs.status !== "done") {
+          roomState.studentStates[idx] = { ...local, online: rs.online !== undefined ? rs.online : local.online, playerName: mergedName };
+          return;
+        }
+        roomState.studentStates[idx] = { ...local, ...rs, playerName: mergedName };
+
+        if (rs.status === "done") {
+          const existRec = roundRecs.find(r => r.playerIdx === idx);
+          if (!existRec) {
+            const newRec = {
+              uid: `fb_${roomState.questionId}_${idx}`,
+              questionId: roomState.questionId,
+              playerIdx: idx,
+              playerNo: idx + 1,
+              playerName: mergedName,
+              rank: rs.rank || (roundRecs.filter(r => r.status === "done").length + 1),
+              pointsEarned: rs.pointsEarned || 0,
+              totalScore: rs.totalScore || scores[idx] || 0,
+              audioDurationSec: rs.audioDurationSec || 0,
+              audioUrl: "",
+              audioFileName: "",
+              uploadStatus: rs.audioUrl ? "ok" : "pending",
+              driveUrl: rs.audioUrl || "",
+              errorMsg: "",
+              status: "done"
+            };
+            roundRecs.push(newRec);
+            allRecords.push(newRec);
+            playTone("success");
+          } else if (rs.audioUrl && !existRec.driveUrl) {
+            existRec.driveUrl = rs.audioUrl;
+            existRec.uploadStatus = "ok";
+          }
+        } else if (rs.status === "timeout" && !roundRecs.some(r => r.playerIdx === idx)) {
+          const toRec = {
+            uid: `fb_to_${roomState.questionId}_${idx}`,
+            questionId: roomState.questionId,
+            playerIdx: idx,
+            playerNo: idx + 1,
+            playerName: mergedName,
+            rank: 0,
+            pointsEarned: 0,
+            totalScore: scores[idx] || 0,
+            audioDurationSec: rs.audioDurationSec || 0,
+            audioUrl: "",
+            audioFileName: "",
+            uploadStatus: "local",
+            driveUrl: "",
+            errorMsg: "",
+            status: "timeout"
+          };
+          roundRecs.push(toRec);
+          allRecords.push(toRec);
+        }
+      });
+      renderScoreboard();
+      renderTeacherFlowPanel();
+      renderRoundLog();
+      checkAllStudentsDoneAlert();
+    }
+  }
+}
+
 async function pushRoomStateToCloud(resetRound = false, clearOnline = false) {
+  const roomMeta = {
+    level: roomState.level,
+    part: roomState.part || 1,
+    index: roomState.index,
+    questionId: roomState.questionId,
+    phase: roomState.phase,
+    phaseEndsAt: roomState.phaseEndsAt,
+    roundVersion: roomState.roundVersion,
+    participantCount: settings.participantCount,
+    className: settings.className,
+    sessionName: settings.sessionName,
+    playerNames: settings.playerNames
+  };
+  if (fbEnabled) {
+    // True 0.1s WebSocket push!
+    fbPushRoomMeta(roomMeta, resetRound, clearOnline);
+    return;
+  }
   if (!settings.gasUrl) return;
   try {
     const roomMeta = {
@@ -2196,6 +2526,11 @@ async function pushRoomStateToCloud(resetRound = false, clearOnline = false) {
 }
 
 async function pushStudentStatusToCloud(playerIdx, stateObj) {
+  if (fbEnabled) {
+    // True 0.1s WebSocket push — zero LockService bottleneck!
+    fbPushStudentState(playerIdx, stateObj);
+    return;
+  }
   if (!settings.gasUrl) return;
   try {
     await fetch(settings.gasUrl, {
@@ -2558,6 +2893,7 @@ function getDefaultStudentUrl() {
   try {
     const url = new URL(window.location.href);
     url.searchParams.set("role", "student");
+    url.searchParams.set("school", selectedSchool || "FA");
     return url.toString();
   } catch (e) {
     return window.location.href;
@@ -3716,8 +4052,7 @@ function studentBuzzIn() {
   };
   roomState.studentStates[stuSeatIdx] = newState;
 
-  // Anti-lag: Do NOT hit Google Apps Script LockService right at GO! when 20 students tap Buzz simultaneously.
-  // Teacher sees each student's completed result + audio immediately when they upload their recording.
+  // With Firebase 0.1s WebSocket, we CAN push buzz-in instantly with zero lag & zero LockService bottleneck!
   if (currentRole === "student") {
     broadcastMessage({
       type: "STUDENT_STATUS",
@@ -3726,6 +4061,9 @@ function studentBuzzIn() {
       playerName: settings.playerNames[stuSeatIdx],
       state: newState
     });
+    if (fbEnabled) {
+      fbPushStudentState(stuSeatIdx, newState);
+    }
   }
 
   startPersonal20sTimer();
@@ -4223,6 +4561,9 @@ async function submitPart2Recording() {
 
   playTone("success");
   showToast("🎉 Submitted! Uploading your recording...");
+  if (fbEnabled) {
+    fbPushStudentState(playerIdx, roomState.studentStates[playerIdx]);
+  }
   renderStudentView();
   if (settings.gasUrl) uploadRecordToSheet(record);
 }
@@ -4405,10 +4746,21 @@ async function confirmRecordingAndScore() {
   const playerIdx = stuSeatIdx;
   const playerNo = playerIdx + 1;
   const playerName = settings.playerNames[playerIdx];
-  const rank = getCompletedCount() + 1;
-  const pointsEarned = Math.max(1, settings.participantCount - (rank - 1));
+  let rank = getCompletedCount() + 1;
+  let pointsEarned = Math.max(1, settings.participantCount - (rank - 1));
+  let newTotalScore = (scores[playerIdx] || 0) + pointsEarned;
+  if (fbEnabled) {
+    try {
+      const fbRes = await fbClaimRankAndScore(playerIdx, settings.participantCount, recDurationSec);
+      if (fbRes) {
+        rank = fbRes.rank;
+        pointsEarned = fbRes.pointsEarned;
+        newTotalScore = fbRes.totalScore;
+      }
+    } catch (e) {}
+  }
   const elapsedSec = Number(((Date.now() - stuBuzzStartTime) / 1000).toFixed(1));
-  scores[playerIdx] = (scores[playerIdx] || 0) + pointsEarned;
+  scores[playerIdx] = newTotalScore;
 
   const ext = recordedMimeType.includes("mp4") ? "m4a" : recordedMimeType.includes("ogg") ? "ogg" : "webm";
   const safeClass = (settings.className || "").replace(/[\\/:*?"<>|\s]/g, "_");
@@ -4525,16 +4877,23 @@ async function uploadRecordToSheet(record, maxRetries = 3) {
       if (resp.ok && data && data.ok) {
         record.uploadStatus = "ok";
         record.driveUrl = data.audioUrl || "";
-        if (typeof data.rank === "number" && data.rank > 0) record.rank = data.rank;
-        if (typeof data.pointsEarned === "number" && data.pointsEarned > 0) record.pointsEarned = data.pointsEarned;
-        if (typeof data.totalScore === "number") {
-          record.totalScore = data.totalScore;
-          scores[record.playerIdx] = data.totalScore;
+        // If Firebase atomic transaction already assigned the rank/score, keep it; otherwise adopt GAS response
+        if (!fbEnabled) {
+          if (typeof data.rank === "number" && data.rank > 0) record.rank = data.rank;
+          if (typeof data.pointsEarned === "number" && data.pointsEarned > 0) record.pointsEarned = data.pointsEarned;
+          if (typeof data.totalScore === "number") {
+            record.totalScore = data.totalScore;
+            scores[record.playerIdx] = data.totalScore;
+          }
         }
         if (roomState.studentStates[record.playerIdx]) {
           roomState.studentStates[record.playerIdx].rank = record.rank;
           roomState.studentStates[record.playerIdx].pointsEarned = record.pointsEarned;
           roomState.studentStates[record.playerIdx].totalScore = record.totalScore;
+          if (record.driveUrl) roomState.studentStates[record.playerIdx].audioUrl = record.driveUrl;
+        }
+        if (fbEnabled && record.driveUrl) {
+          fbPushStudentState(record.playerIdx, { audioUrl: record.driveUrl });
         }
         if (currentRole === "student") {
           renderStudentView();
@@ -4814,6 +5173,15 @@ setupPreviewAudioEvents();
 updateCloudStatusPill();
 
 const params = new URLSearchParams(window.location.search);
+const urlSchool = (params.get("school") || "").toUpperCase();
+if (urlSchool === "FA" || urlSchool === "SP") {
+  selectedSchool = urlSchool;
+} else {
+  try {
+    const savedSchool = localStorage.getItem("green_detective_school");
+    if (savedSchool === "FA" || savedSchool === "SP") selectedSchool = savedSchool;
+  } catch (e) {}
+}
 const isStudentLocked = params.get("role") === "student" || window.location.hash === "#student";
 window.__studentLocked = isStudentLocked;
 if (isStudentLocked) {
@@ -4822,13 +5190,17 @@ if (isStudentLocked) {
   if (rb) rb.style.display = "none";
 }
 const initialRole = isStudentLocked ? "student" : "teacher";
+selectSchool(selectedSchool);
 renderTeacherQuestion();
 renderTeacherFlowPanel();
 renderScoreboard();
 renderRoundLog();
 switchRole(initialRole);
-// Adaptive cross-device cloud polling (relaxed & staggered with jitter so 20+ tablets never lag GAS)
+
+// Start Firebase 0.1s WebSocket real-time sync first; fallback to GAS polling only if Firebase is unavailable!
+const usingFirebase = initFirebaseRealtime();
 function scheduleNextCloudPoll() {
+  if (fbEnabled) return; // Firebase WebSocket handles all real-time sync in ~50ms!
   const baseMs = isStudentLocked ? 4500 : 4000;
   const jitterMs = isStudentLocked ? Math.floor(Math.random() * 1500) : 0;
   cloudPollInterval = setTimeout(async () => {
@@ -4836,7 +5208,9 @@ function scheduleNextCloudPoll() {
     scheduleNextCloudPoll();
   }, baseMs + jitterMs);
 }
-pollCloudState().finally(scheduleNextCloudPoll);
+if (!usingFirebase) {
+  pollCloudState().finally(scheduleNextCloudPoll);
+}
 </script>
 </body>
 </html>
