@@ -1328,10 +1328,18 @@
       </div>
       <div class="top-actions">
         <div class="progress-pill" id="progress">Level 1 · Q1 / 6</div>
+        <button class="cloud-pill" id="school-btn-fa" onclick="selectSchool('FA')" style="border-color:#2f80ed; background:#eef6ff; color:#165396;">🏫 FA 福安</button>
+        <button class="cloud-pill" id="school-btn-sp" onclick="selectSchool('SP')" style="border-color:#90d5b0; background:#f4fbf7; color:#1b6b43;">🏫 SP 上平</button>
+        <button class="settings-btn" style="background:#f2994a;" onclick="resetGame()">🧹 開始新班級</button>
         <button class="cloud-pill" id="cloud-status-pill" onclick="openSettingsModal()">⚠️ 未設定雲端網址</button>
-        <button class="settings-btn" onclick="openSettingsModal()">⚙️ 設定（人數/名單/試算表）</button>
+        <button class="settings-btn" onclick="openSettingsModal()">⚙️ 設定</button>
         <button class="finish-btn" onclick="finishGame()">🏁 搶答完成</button>
       </div>
+    </div>
+
+    <div id="stale-session-banner" style="display:none; background:#fff8eb; border:2.5px solid #f2994a; color:#9c4221; border-radius:14px; padding:10px 16px; margin-bottom:12px; font-weight:bold; font-size:15px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <span id="stale-session-text">⚠️ 偵測到雲端還停留在上一場紀錄！</span>
+      <button class="settings-btn" style="background:#e74c3c;" onclick="resetGame()">🧹 立即清空，開始新班級</button>
     </div>
 
     <div class="level-bar">
@@ -1965,9 +1973,28 @@ function createDefaultNames() {
   return Array.from({ length: 20 }, (_, i) => `${String(i + 1).padStart(2, '0')}號學生`);
 }
 
+let selectedSchool = "FA";
+
+function selectSchool(code) {
+  selectedSchool = code;
+  const faBtn = document.getElementById("school-btn-fa");
+  const spBtn = document.getElementById("school-btn-sp");
+  if (faBtn) {
+    faBtn.style.background = code === "FA" ? "#2f80ed" : "#eef6ff";
+    faBtn.style.color = code === "FA" ? "#ffffff" : "#165396";
+  }
+  if (spBtn) {
+    spBtn.style.background = code === "SP" ? "#1b6b43" : "#f4fbf7";
+    spBtn.style.color = code === "SP" ? "#ffffff" : "#1b6b43";
+  }
+  settings.sessionName = defaultSessionName();
+  showToast(code === "FA" ? "🏫 已切換為：福安國小 (FA)" : "🏫 已切換為：上平國小 (SP)");
+}
+
 function defaultSessionName() {
   const d = new Date();
-  return `綠色消費搶答_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+  const prefix = selectedSchool || "FA";
+  return `${prefix}_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 // Persistent Settings
@@ -2188,10 +2215,15 @@ async function pushStudentStatusToCloud(playerIdx, stateObj) {
 
 async function pollCloudState() {
   if (!settings.gasUrl || cloudSyncInFlight) return;
-  // Pause polling on student tablet while student is actively answering/recording within their 20s window
+  // Anti-lag: pause polling on student tablet while actively reading, counting down, answering, or in Part 2
   if (currentRole === "student" && stuSeatIdx !== null) {
     const mySt = roomState.studentStates[stuSeatIdx];
-    if (mySt && mySt.status === "active" && !stuIsTimedOut && !stuCompletedThisRound) {
+    const inActiveAnswer = mySt && mySt.status === "active" && !stuIsTimedOut && !stuCompletedThisRound;
+    const inLocalPart2 = currentPart === 2 || stuInLocalPart2;
+    if (inActiveAnswer || inLocalPart2) {
+      return;
+    }
+    if ((roomState.phase === "reading" || roomState.phase === "countdown") && roomState.phaseEndsAt > Date.now()) {
       return;
     }
   }
@@ -2286,6 +2318,14 @@ async function pollCloudState() {
           currentIndex = roomState.index;
           updateLevelPartButtons();
           renderTeacherStageVisibility();
+          if (roomState.phase === "part2" || roomState.index > 0 || roomState.phase === "ended") {
+            const staleEl = document.getElementById("stale-session-banner");
+            const staleTxt = document.getElementById("stale-session-text");
+            if (staleEl && staleTxt) {
+              staleTxt.textContent = `⚠️ 偵測到雲端還停留在上一場（${roomState.questionId} · ${remote.sessionName || "舊場次"}）！給新班級／另一所學校玩之前，請先按「開始新班級」！`;
+              staleEl.style.display = "flex";
+            }
+          }
           renderTeacherQuestion();
         }
       }
@@ -3676,7 +3716,8 @@ function studentBuzzIn() {
   };
   roomState.studentStates[stuSeatIdx] = newState;
 
-  // Notify teacher immediately (same-device + cross-device cloud)
+  // Anti-lag: Do NOT hit Google Apps Script LockService right at GO! when 20 students tap Buzz simultaneously.
+  // Teacher sees each student's completed result + audio immediately when they upload their recording.
   if (currentRole === "student") {
     broadcastMessage({
       type: "STUDENT_STATUS",
@@ -3685,7 +3726,6 @@ function studentBuzzIn() {
       playerName: settings.playerNames[stuSeatIdx],
       state: newState
     });
-    pushStudentStatusToCloud(stuSeatIdx, newState);
   }
 
   startPersonal20sTimer();
@@ -4740,6 +4780,8 @@ function resetGame() {
   persistSettings();
   roomState.studentStates = {};
   lastAllDoneAlertVersion = 0;
+  const staleEl = document.getElementById("stale-session-banner");
+  if (staleEl) staleEl.style.display = "none";
   closeFinishModal();
   currentLevel = 1;
   currentPart = 1;
@@ -4785,10 +4827,10 @@ renderTeacherFlowPanel();
 renderScoreboard();
 renderRoundLog();
 switchRole(initialRole);
-// Adaptive cross-device cloud polling (staggered with jitter to keep 20 tablets smooth)
+// Adaptive cross-device cloud polling (relaxed & staggered with jitter so 20+ tablets never lag GAS)
 function scheduleNextCloudPoll() {
-  const baseMs = isStudentLocked ? 3000 : 2500;
-  const jitterMs = isStudentLocked ? Math.floor(Math.random() * 900) : 0;
+  const baseMs = isStudentLocked ? 4500 : 4000;
+  const jitterMs = isStudentLocked ? Math.floor(Math.random() * 1500) : 0;
   cloudPollInterval = setTimeout(async () => {
     await pollCloudState();
     scheduleNextCloudPoll();
