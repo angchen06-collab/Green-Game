@@ -1627,6 +1627,10 @@
       <h2 id="t-p2-title" style="margin:0 0 6px; color:#1b6b43;">⭐ Bonus Stage: Show &amp; Tell</h2>
       <p id="t-p2-sub" style="margin:0 0 10px; font-size:15px; color:#4f6f5f;">請學生在平板完成句子並錄音上傳！</p>
       <div class="p2-frame-box" id="t-p2-frame"></div>
+      <div class="zh-controls" style="margin:6px 0 10px;">
+        <button class="toggle-zh-btn" id="toggle-p2-zh-btn" onclick="togglePart2Zh()">👀 看中文</button>
+        <p class="prompt-zh" id="t-p2-zh"></p>
+      </div>
       <div class="recorder-controls">
         <button class="speak-btn" onclick="speakText(document.getElementById('t-p2-frame').textContent)">🔊 示範朗讀句型</button>
       </div>
@@ -3769,16 +3773,30 @@ function renderTeacherStageVisibility() {
     document.getElementById("progress").textContent = currentLevel === 1
       ? "⭐ Bonus Stage"
       : "👑 Final Stage";
+    const p2ZhEl = document.getElementById("t-p2-zh");
+    const p2ZhBtn = document.getElementById("toggle-p2-zh-btn");
+    if (p2ZhEl) p2ZhEl.classList.remove("show");
+    if (p2ZhBtn) p2ZhBtn.textContent = "👀 看中文";
     if (currentLevel === 1) {
       document.getElementById("t-p2-title").textContent = "⭐ Bonus Stage: Show & Tell";
       document.getElementById("t-p2-sub").textContent = "請列出的Word Bank裡選出你會帶去學校的物品，並寫出這是可重覆使用的物品或一次性垃圾。";
       document.getElementById("t-p2-frame").textContent = "I bring _______ to school. It is _______.";
+      if (p2ZhEl) p2ZhEl.textContent = "我帶＿＿＿＿去學校。它是＿＿＿＿。";
     } else {
       document.getElementById("t-p2-title").textContent = "👑 Final Stage: Green Hero Pledge";
-      document.getElementById("t-p2-sub").textContent = "請學生在平板寫下並錄音上傳綠色行動承諾！";
+      document.getElementById("t-p2-sub").textContent = "請在平板上寫下你的選擇並上傳錄音檔。";
       document.getElementById("t-p2-frame").textContent = "I choose to _______ to school. It helps to reduce / recycle trash.";
+      if (p2ZhEl) p2ZhEl.textContent = "我選擇＿＿＿＿去學校。這有助於減少／回收垃圾。";
     }
   }
+}
+
+function togglePart2Zh() {
+  const el = document.getElementById("t-p2-zh");
+  const btn = document.getElementById("toggle-p2-zh-btn");
+  if (!el || !btn) return;
+  const showing = el.classList.toggle("show");
+  btn.textContent = showing ? "🙈 隱藏中文" : "👀 看中文";
 }
 
 function switchLevelPart(lvl, part) {
