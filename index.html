@@ -960,6 +960,126 @@
     touch-action: manipulation;
   }
 
+  /* 4-Page Teacher Step Bar & Dedicated Pages */
+  .step-bar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding: 8px;
+    background: #f0f9f4;
+    border: 2px solid #b7e1c9;
+    border-radius: 16px;
+  }
+  .step-btn {
+    border: 2px solid #90d5b0;
+    background: #ffffff;
+    color: #1b6b43;
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .step-btn:hover { background: #e1f5e9; }
+  .step-btn.active {
+    background: #1b6b43;
+    color: #ffffff;
+    border-color: #1b6b43;
+    box-shadow: 0 3px 10px rgba(27, 107, 67, 0.25);
+  }
+  .t-page { display: none; }
+  .t-page.active { display: block; animation: popIn 0.2s ease; }
+
+  .rules-hero {
+    background: linear-gradient(135deg, #f0faf4 0%, #fffdf2 100%);
+    border: 3px solid #6fcf97;
+    border-radius: 22px;
+    padding: 26px 24px;
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  .rules-hero h2 { margin: 0 0 8px; font-size: 28px; color: #1b6b43; }
+  .rules-hero p { margin: 0 0 18px; font-size: 16px; color: #4f6f5f; font-weight: bold; }
+  .rules-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin: 0 auto 20px;
+    max-width: 860px;
+    text-align: left;
+  }
+  .rule-card {
+    background: #ffffff;
+    border: 2.5px solid #bfe6cf;
+    border-radius: 18px;
+    padding: 16px 18px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .rule-icon { font-size: 32px; line-height: 1; flex-shrink: 0; }
+  .rule-card h3 { margin: 0 0 4px; font-size: 17px; color: #1b6b43; }
+  .rule-card p { margin: 0; font-size: 14px; color: #3d5a4c; font-weight: normal; line-height: 1.45; }
+  .big-next-btn {
+    background: linear-gradient(135deg, #27ae60 0%, #1b6b43 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: 999px;
+    padding: 14px 32px;
+    font-size: 20px;
+    font-weight: bold;
+    cursor: pointer;
+    font-family: inherit;
+    box-shadow: 0 6px 16px rgba(27, 107, 67, 0.28);
+    transition: transform 0.15s;
+  }
+  .big-next-btn:hover { transform: scale(1.03); }
+
+  .login-split {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 16px;
+  }
+  .login-qr-card {
+    background: #f8fcf9;
+    border: 3px solid #6fcf97;
+    border-radius: 20px;
+    padding: 18px;
+    text-align: center;
+  }
+  .login-qr-card img {
+    width: 240px;
+    height: 240px;
+    max-width: 100%;
+    border-radius: 14px;
+    border: 3px solid #ffffff;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    margin: 10px auto;
+    display: block;
+    background: #ffffff;
+  }
+  .stu-live-login-bar {
+    background: #eef8ff;
+    border: 2px solid #90cdf4;
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin: 10px 0 4px;
+    font-size: 13.5px;
+    color: #165396;
+    font-weight: bold;
+    text-align: center;
+  }
+  @media (max-width: 820px) {
+    .rules-grid, .login-split { grid-template-columns: 1fr; }
+  }
+
   /* Bar Chart for Teacher Manual Reveal */
   .chart-panel {
     display: none;
@@ -1428,6 +1548,73 @@
       <button class="settings-btn" style="background:#e74c3c;" onclick="resetGame()">🧹 立即清空，開始新班級</button>
     </div>
 
+    <!-- 4-Step Dedicated Teacher Navigation -->
+    <div class="step-bar" id="teacher-step-bar">
+      <button class="step-btn active" id="t-step-rules" onclick="showTeacherPage('rules')">📖 1. 遊戲規則</button>
+      <button class="step-btn" id="t-step-login" onclick="showTeacherPage('login')">📱 2. 學生登入</button>
+      <button class="step-btn" id="t-step-game" onclick="showTeacherPage('game')">🎮 3. 遊戲進行</button>
+      <button class="step-btn" id="t-step-results" onclick="showTeacherPage('results')">📊 4. 成績頁面</button>
+    </div>
+
+    <!-- ===== TEACHER PAGE 1: RULES COVER PAGE ===== -->
+    <div class="t-page active" id="t-page-rules">
+      <div class="rules-hero">
+        <h2>🌿 Green Consumption Detective Game</h2>
+        <p>歡迎來到六年級綠色消費小偵探！請先閱讀遊戲規則：</p>
+        <div class="rules-grid">
+          <div class="rule-card">
+            <div class="rule-icon">📖</div>
+            <div>
+              <h3>1. 讀題 10 秒＋倒數 3 秒</h3>
+              <p>老師按下開始讀題後，有 <b>10 秒讀題時間</b>（搶答鈕鎖定），結束自動進入 <b>3 秒倒數</b>。</p>
+            </div>
+          </div>
+          <div class="rule-card">
+            <div class="rule-icon">⚡</div>
+            <div>
+              <h3>2. 搶答後每人 20 秒作答</h3>
+              <p>按鈕變綠色後立刻搶答！按下後每人有獨立 <b>20 秒</b> 完成作答與口說錄音，時間到自動停止。</p>
+            </div>
+          </div>
+          <div class="rule-card">
+            <div class="rule-icon">🎙️</div>
+            <div>
+              <h3>3. 錄音 → 回放 → 上傳</h3>
+              <p>答對後大聲唸出英文句子並錄音，可按「回放」試聽確認，滿意再上傳雲端。</p>
+            </div>
+          </div>
+          <div class="rule-card">
+            <div class="rule-icon">🏆</div>
+            <div>
+              <h3>4. 速度排名計分＋關卡任務</h3>
+              <p>依完成順序遞減給分（第 1 名最高分）！每關最後還有 Bonus / Final Stage 反思與承諾錄音。</p>
+            </div>
+          </div>
+        </div>
+        <button class="big-next-btn" onclick="showTeacherPage('login')">➡️ 下一步：學生掃碼登入</button>
+      </div>
+    </div>
+
+    <!-- ===== TEACHER PAGE 2: DEDICATED LOGIN + QR CODE ===== -->
+    <div class="t-page" id="t-page-login">
+      <div class="login-split">
+        <div class="login-qr-card">
+          <div style="font-size:18px; font-weight:bold; color:#1b6b43;">📱 學生掃碼登入</div>
+          <div style="font-size:13px; color:#4f6f5f; margin-top:4px;">請學生用平板相機掃描下方 QR Code</div>
+          <img id="inline-qr-img" alt="Student Login QR Code" src="">
+          <div class="qr-url-text" id="inline-qr-url" style="font-size:12px;"></div>
+          <button class="mini-tool-btn" onclick="copyStudentUrl()">🔗 複製學生端網址</button>
+        </div>
+        <div id="login-monitor-slot"></div>
+      </div>
+      <div style="text-align:center; margin:12px 0;">
+        <button class="nav-btn secondary" onclick="showTeacherPage('rules')">⬅️ 回規則頁</button>
+        <button class="big-next-btn" style="margin-left:10px;" onclick="showTeacherPage('game')">🎮 開始遊戲！</button>
+      </div>
+    </div>
+
+    <!-- ===== TEACHER PAGE 3: GAMEPLAY ===== -->
+    <div class="t-page" id="t-page-game">
     <div class="level-bar">
       <button class="level-btn active" id="lvl-btn-1-1" onclick="switchLevelPart(1, 1)">⚡ Stage 1: Speed Quiz（6 題）</button>
       <button class="level-btn" id="lvl-btn-1-2" onclick="switchLevelPart(1, 2)">⭐ Bonus Stage: Show &amp; Tell</button>
@@ -1508,11 +1695,23 @@
     <div class="nav-bar" style="margin-bottom: 14px;">
       <button class="nav-btn secondary" id="prev-btn" onclick="prevQuestion()">⬅️ 上一題</button>
       <button class="nav-btn reveal-btn" onclick="revealAnswerDemo()">💡 顯示答案（教學展示）</button>
+      <button class="nav-btn blue" onclick="showTeacherPage('results')">📊 查看本題成績頁</button>
       <button class="nav-btn" id="next-btn" onclick="nextQuestion()">下一題 ➡️</button>
     </div>
+    </div>
 
-    <!-- Teacher Monitor: 20-Player Scoreboard & Real-Time Status -->
-    <div class="buzzer-section">
+    <!-- ===== TEACHER PAGE 4: DEDICATED RESULTS PAGE ===== -->
+    <div class="t-page" id="t-page-results">
+    <div id="results-slot"></div>
+    <div class="nav-bar" style="justify-content:center; gap:12px; margin-top:12px;">
+      <button class="nav-btn secondary" onclick="showTeacherPage('game')">⬅️ 返回遊戲題目</button>
+      <button class="nav-btn" onclick="nextQuestion(); showTeacherPage('game');">下一題 ➡️</button>
+      <button class="nav-btn blue" onclick="finishGame()">🏆 查看總排行榜</button>
+    </div>
+    </div>
+
+    <!-- Teacher Monitor: 20-Player Scoreboard (Auto-mounted into Page 2 on load) -->
+    <div class="buzzer-section" id="teacher-monitor-block">
       <div class="buzzer-header">
         <div class="buzzer-info">
           <span class="buzzer-title">👥 全班即時答題監控</span>
@@ -1570,8 +1769,38 @@
       </div>
     </div>
 
-    <!-- Step 1: Student Seat Selection -->
-    <div class="stu-card" id="stu-seat-panel">
+    <!-- Step 0: Student Dedicated Rules Page -->
+    <div class="rules-hero" id="stu-rules-panel" style="padding:20px 16px;">
+      <h2 style="font-size:23px;">🌿 Green Consumption Detective</h2>
+      <p style="font-size:14.5px; margin-bottom:14px;">Game Rules / 遊戲規則</p>
+      <div class="rules-grid" style="grid-template-columns:1fr; gap:10px; max-width:440px; margin-bottom:16px;">
+        <div class="rule-card" style="padding:12px 14px;">
+          <div class="rule-icon" style="font-size:26px;">📖</div>
+          <div>
+            <h3 style="font-size:15px;">10s Reading + 3s Countdown</h3>
+            <p style="font-size:13px;">Read the question. The buzz button is locked until GO!</p>
+          </div>
+        </div>
+        <div class="rule-card" style="padding:12px 14px;">
+          <div class="rule-icon" style="font-size:26px;">⚡</div>
+          <div>
+            <h3 style="font-size:15px;">20s to Answer &amp; Record</h3>
+            <p style="font-size:13px;">Tap Buzz! You have <b>20 seconds</b> to choose and record your voice.</p>
+          </div>
+        </div>
+        <div class="rule-card" style="padding:12px 14px;">
+          <div class="rule-icon" style="font-size:26px;">🏆</div>
+          <div>
+            <h3 style="font-size:15px;">Faster = Higher Score!</h3>
+            <p style="font-size:13px;">Play to check your recording, then Submit &amp; Upload.</p>
+          </div>
+        </div>
+      </div>
+      <button class="big-next-btn" style="font-size:18px; padding:12px 28px;" onclick="stuGoToLogin()">➡️ Next: Sign In（前往登入）</button>
+    </div>
+
+    <!-- Step 1: Student Dedicated Login Page -->
+    <div class="stu-card" id="stu-seat-panel" style="display:none;">
       <div class="stu-id-bar">
         <div class="id-field">
           <label for="stu-class">Class:</label>
@@ -1582,8 +1811,12 @@
           <input type="text" id="stu-name" placeholder="輸入你的姓名" oninput="onStuIdentityInput()">
         </div>
       </div>
-      <div style="font-size:17px; font-weight:bold; color:#1b6b43;">👇 輸入 Class 與 Name 後，直接點選你的座號！</div>
+      <div class="stu-live-login-bar" id="stu-live-login-bar">🟢 目前已登入：0 人</div>
+      <div style="font-size:16px; font-weight:bold; color:#1b6b43; margin-top:8px;">👇 輸入 Class 與 Name 後，直接點選你的座號！</div>
       <div class="stu-seat-grid" id="stu-seat-grid"></div>
+      <div style="margin-top:14px;">
+        <button class="mini-tool-btn" onclick="stuBackToRules()">⬅️ 回規則說明頁</button>
+      </div>
     </div>
 
     <!-- Step 2: Buzzer & Answer Panel (Visible once seat is chosen) -->
@@ -2089,6 +2322,7 @@ function selectSchool(code) {
     spBtn.style.color = safeCode === "SP" ? "#ffffff" : "#1b6b43";
   }
   settings.sessionName = defaultSessionName();
+  updateInlineQr();
   // Switch Firebase live room to rooms/FA or rooms/SP immediately!
   if (fbEnabled) {
     window.__teacherAdoptedCloud = false;
@@ -3841,15 +4075,40 @@ function renderStudentSeatGrid() {
   if (classEl && document.activeElement !== classEl) {
     classEl.value = settings.className || "";
   }
+  const onlineLabels = [];
   for (let i = 0; i < settings.participantCount; i++) {
     const st = roomState.studentStates[i];
     const displayName = (st && st.playerName && st.playerName.trim()) ? st.playerName.trim() : settings.playerNames[i];
+    if (st && st.online) {
+      onlineLabels.push(`${String(i + 1).padStart(2, '0')}號 ${displayName}`);
+    }
     const btn = document.createElement("button");
     btn.className = "stu-seat-btn" + (stuSeatIdx === i ? " selected" : "");
     btn.innerHTML = `<span class="num">${String(i + 1).padStart(2, '0')}號</span><span class="nm">${escapeHtml(displayName)}</span>`;
     btn.onclick = () => studentSelectSeat(i);
     grid.appendChild(btn);
   }
+  const liveBar = document.getElementById("stu-live-login-bar");
+  if (liveBar) {
+    liveBar.textContent = onlineLabels.length > 0
+      ? `🟢 目前已登入 ${onlineLabels.length} 人：${onlineLabels.join("、")}`
+      : "🟢 目前已登入：0 人（請輸入班級與姓名後點選你的座號）";
+  }
+}
+
+function stuGoToLogin() {
+  const r = document.getElementById("stu-rules-panel");
+  const s = document.getElementById("stu-seat-panel");
+  if (r) r.style.display = "none";
+  if (s) s.style.display = "block";
+  renderStudentSeatGrid();
+}
+
+function stuBackToRules() {
+  const r = document.getElementById("stu-rules-panel");
+  const s = document.getElementById("stu-seat-panel");
+  if (s) s.style.display = "none";
+  if (r) r.style.display = "block";
 }
 
 function onStuIdentityInput() {
@@ -3897,6 +4156,7 @@ function studentSelectSeat(idx) {
   });
   pushStudentStatusToCloud(idx, joinedState);
 
+  document.getElementById("stu-rules-panel").style.display = "none";
   document.getElementById("stu-seat-panel").style.display = "none";
   document.getElementById("stu-main-panel").style.display = "block";
   document.getElementById("stu-change-seat-btn").style.display = "inline-block";
@@ -5413,10 +5673,54 @@ teacherTickInterval = setInterval(() => {
   }
 }, 200);
 
+// ==================== 4-Page Teacher Flow Controller ====================
+function mountTeacherPageBlocks() {
+  const monitor = document.getElementById("teacher-monitor-block");
+  const loginSlot = document.getElementById("login-monitor-slot");
+  if (monitor && loginSlot && monitor.parentElement !== loginSlot) {
+    loginSlot.appendChild(monitor);
+  }
+  const chart = document.getElementById("round-bar-chart");
+  const log = document.querySelector("#teacher-view .round-log");
+  const resSlot = document.getElementById("results-slot");
+  if (resSlot) {
+    if (chart && chart.parentElement !== resSlot) resSlot.appendChild(chart);
+    if (log && log.parentElement !== resSlot) resSlot.appendChild(log);
+  }
+}
+
+function updateInlineQr() {
+  const img = document.getElementById("inline-qr-img");
+  const txt = document.getElementById("inline-qr-url");
+  const url = getDefaultStudentUrl();
+  if (txt) txt.textContent = url;
+  if (img) img.src = "https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=" + encodeURIComponent(url);
+}
+
+function showTeacherPage(pageName) {
+  ["rules", "login", "game", "results"].forEach(p => {
+    const el = document.getElementById(`t-page-${p}`);
+    const btn = document.getElementById(`t-step-${p}`);
+    if (el) el.classList.toggle("active", p === pageName);
+    if (btn) btn.classList.toggle("active", p === pageName);
+  });
+  if (pageName === "login") {
+    updateInlineQr();
+    renderScoreboard();
+  } else if (pageName === "results") {
+    const chart = document.getElementById("round-bar-chart");
+    if (chart) chart.classList.add("show");
+    renderRoundBarChart();
+    renderRoundLog();
+  }
+}
+
 // Init
 loadSettings();
 setupPreviewAudioEvents();
 updateCloudStatusPill();
+mountTeacherPageBlocks();
+updateInlineQr();
 
 const params = new URLSearchParams(window.location.search);
 const urlSchool = (params.get("school") || "").toUpperCase();
