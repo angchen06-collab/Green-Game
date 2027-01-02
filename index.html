@@ -954,6 +954,90 @@
     color: #64748b;
     box-shadow: none;
     cursor: not-allowed;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+
+  /* Bar Chart for Teacher Manual Reveal */
+  .chart-panel {
+    display: none;
+    background: #f8fcf9;
+    border: 2.5px solid #6fcf97;
+    border-radius: 18px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .chart-panel.show { display: block; animation: popIn 0.25s ease; }
+  .chart-title {
+    font-size: 17px;
+    font-weight: bold;
+    color: #1b6b43;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chart-rows { display: flex; flex-direction: column; gap: 10px; }
+  .chart-row {
+    display: grid;
+    grid-template-columns: 150px 1fr 120px;
+    align-items: center;
+    gap: 10px;
+  }
+  .chart-label {
+    font-size: 14.5px;
+    font-weight: bold;
+    color: #173b29;
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chart-track {
+    background: #e6f0ec;
+    border-radius: 999px;
+    height: 28px;
+    overflow: hidden;
+    position: relative;
+  }
+  .chart-bar {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #27ae60, #6fcf97);
+    transition: width 0.55s ease;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 10px;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 13px;
+    min-width: 44px;
+  }
+  .chart-bar.gold { background: linear-gradient(90deg, #d97706, #f59e0b); }
+  .chart-bar.silver { background: linear-gradient(90deg, #475569, #94a3b8); }
+  .chart-bar.bronze { background: linear-gradient(90deg, #b45309, #d97706); }
+  .chart-bar.timeout { background: #ef4444; width: 12% !important; }
+  .chart-meta {
+    font-size: 13.5px;
+    font-weight: bold;
+    color: #1b6b43;
+    white-space: nowrap;
+  }
+  .logged-empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    color: #5a7567;
+    font-size: 14.5px;
+    font-weight: bold;
+    padding: 16px;
+    background: #ffffff;
+    border: 2px dashed #bfe6cf;
+    border-radius: 14px;
   }
 
   /* Student Personal 20s Timer Bar */
@@ -1442,11 +1526,22 @@
           <span class="next-points-badge" id="next-points-badge">🏆 下一位完成得分：+20 分</span>
         </div>
         <div class="buzzer-tools">
+          <button class="mini-tool-btn" id="toggle-chart-btn" onclick="toggleRoundChart()" style="background:#eef6ff; border-color:#2f80ed; color:#165396;">📊 顯示本題答題長條圖</button>
+          <button class="mini-tool-btn" id="toggle-all-seats-btn" onclick="toggleShowAllSeats()">👁️ 顯示全部座號</button>
           <button class="mini-tool-btn" id="manual-mode-btn" onclick="toggleManualMode()">🔧 手動調分：關</button>
           <button class="mini-tool-btn" onclick="resetCurrentQuestionRound()">🔄 重設本題搶答</button>
         </div>
       </div>
       <div class="scoreboard-20" id="scoreboard-20"></div>
+    </div>
+
+    <!-- Teacher Manual Reveal: Answer Bar Chart -->
+    <div class="chart-panel" id="round-bar-chart">
+      <div class="chart-title">
+        <span id="chart-title-text">📊 本題學生答題得分長條圖</span>
+        <button class="mini-tool-btn" onclick="toggleRoundChart()">✕ 隱藏圖表</button>
+      </div>
+      <div class="chart-rows" id="chart-rows"></div>
     </div>
 
     <!-- Round Ranking & Upload Log -->
@@ -1470,6 +1565,7 @@
       <h1>📱 學生搶答端</h1>
       <div class="top-actions">
         <div class="progress-pill" id="stu-progress">Level 1 · Q1</div>
+        <button class="mini-tool-btn" id="stu-resync-btn" onclick="studentRetrySync()" style="background:#fff8eb; border-color:#f2994a; color:#9c4221;">🔄 再次讀題 / 同步</button>
         <button class="mini-tool-btn" id="stu-change-seat-btn" style="display:none;" onclick="stuResetSeatChoice()">🔄 更換座號</button>
       </div>
     </div>
@@ -2354,7 +2450,15 @@ function applyRemoteRoomPayload(data) {
             staleEl.style.display = "flex";
           }
         }
-        renderTeacherQuestion();
+        roundChartVisible = false;
+  const chartPanel = document.getElementById("round-bar-chart");
+  if (chartPanel) chartPanel.classList.remove("show");
+  const chartBtn = document.getElementById("toggle-chart-btn");
+  if (chartBtn) {
+    chartBtn.textContent = "📊 顯示本題答題長條圖";
+    chartBtn.classList.remove("active");
+  }
+  renderTeacherQuestion();
       }
     }
 
@@ -2661,7 +2765,15 @@ async function pollCloudState() {
               staleEl.style.display = "flex";
             }
           }
-          renderTeacherQuestion();
+          roundChartVisible = false;
+  const chartPanel = document.getElementById("round-bar-chart");
+  if (chartPanel) chartPanel.classList.remove("show");
+  const chartBtn = document.getElementById("toggle-chart-btn");
+  if (chartBtn) {
+    chartBtn.textContent = "📊 顯示本題答題長條圖";
+    chartBtn.classList.remove("active");
+  }
+  renderTeacherQuestion();
         }
       }
 
@@ -2876,7 +2988,15 @@ function switchRole(role) {
     renderStudentSeatGrid();
     renderStudentView();
   } else {
-    renderTeacherQuestion();
+    roundChartVisible = false;
+  const chartPanel = document.getElementById("round-bar-chart");
+  if (chartPanel) chartPanel.classList.remove("show");
+  const chartBtn = document.getElementById("toggle-chart-btn");
+  if (chartBtn) {
+    chartBtn.textContent = "📊 顯示本題答題長條圖";
+    chartBtn.classList.remove("active");
+  }
+  renderTeacherQuestion();
     renderTeacherFlowPanel();
     renderScoreboard();
     renderRoundLog();
@@ -3221,6 +3341,77 @@ function renderTeacherFlowPanel() {
   }
 }
 
+// Teacher display toggles: login-only compact view + manual bar chart reveal
+let showAllSeats = false;
+let roundChartVisible = false;
+
+function toggleShowAllSeats() {
+  showAllSeats = !showAllSeats;
+  const btn = document.getElementById("toggle-all-seats-btn");
+  if (btn) {
+    btn.textContent = showAllSeats ? "👁️ 只看已登入" : "👁️ 顯示全部座號";
+    btn.classList.toggle("active", showAllSeats);
+  }
+  renderScoreboard();
+}
+
+function toggleRoundChart() {
+  roundChartVisible = !roundChartVisible;
+  const panel = document.getElementById("round-bar-chart");
+  const btn = document.getElementById("toggle-chart-btn");
+  if (panel) panel.classList.toggle("show", roundChartVisible);
+  if (btn) {
+    btn.textContent = roundChartVisible ? "📊 隱藏答題長條圖" : "📊 顯示本題答題長條圖";
+    btn.classList.toggle("active", roundChartVisible);
+  }
+  if (roundChartVisible) renderRoundBarChart();
+}
+
+function renderRoundBarChart() {
+  const rowsEl = document.getElementById("chart-rows");
+  const titleEl = document.getElementById("chart-title-text");
+  if (!rowsEl) return;
+  const q = getCurrentQuestion();
+  if (titleEl) titleEl.textContent = `📊 本題（${roomState.questionId || (q && q.id) || ""}）學生答題得分長條圖`;
+
+  const roundRecs = [...getCurrentRoundRecords()];
+  roundRecs.sort((a, b) => {
+    if (a.status === "timeout" && b.status !== "timeout") return 1;
+    if (a.status !== "timeout" && b.status === "timeout") return -1;
+    return (a.rank || 999) - (b.rank || 999);
+  });
+
+  if (!roundRecs.length) {
+    rowsEl.innerHTML = `<div class="logged-empty">尚無學生完成本題答題紀錄！</div>`;
+    return;
+  }
+
+  const maxPts = Math.max(1, settings.participantCount, ...roundRecs.map(r => r.pointsEarned || 0));
+  rowsEl.innerHTML = "";
+  roundRecs.forEach(rec => {
+    const row = document.createElement("div");
+    row.className = "chart-row";
+    const seatLabel = `${String(rec.playerNo).padStart(2, '0')}號 ${rec.playerName}`;
+    if (rec.status === "timeout") {
+      row.innerHTML = `
+        <div class="chart-label" title="${escapeHtml(seatLabel)}">${escapeHtml(seatLabel)}</div>
+        <div class="chart-track"><div class="chart-bar timeout">逾時</div></div>
+        <div class="chart-meta" style="color:#a8241b;">+0 分</div>
+      `;
+    } else {
+      const pct = Math.max(12, Math.round(((rec.pointsEarned || 0) / maxPts) * 100));
+      const barCls = rec.rank === 1 ? "gold" : rec.rank === 2 ? "silver" : rec.rank === 3 ? "bronze" : "";
+      const medal = rec.rank === 1 ? "🥇 " : rec.rank === 2 ? "🥈 " : rec.rank === 3 ? "🥉 " : "";
+      row.innerHTML = `
+        <div class="chart-label" title="${escapeHtml(seatLabel)}">${medal}${escapeHtml(seatLabel)}</div>
+        <div class="chart-track"><div class="chart-bar ${barCls}" style="width:${pct}%;">#${rec.rank} +${rec.pointsEarned}分</div></div>
+        <div class="chart-meta">總分 ${rec.totalScore || scores[rec.playerIdx] || 0}</div>
+      `;
+    }
+    rowsEl.appendChild(row);
+  });
+}
+
 // ==================== Teacher Scoreboard & Question Stage ====================
 function renderScoreboard() {
   const grid = document.getElementById("scoreboard-20");
@@ -3237,10 +3428,15 @@ function renderScoreboard() {
   const recByPlayer = {};
   getCurrentRoundRecords().forEach(r => { recByPlayer[r.playerIdx] = r; });
 
-  const now = Date.now();
+  const now = getSyncedNow();
+  let renderedCount = 0;
   for (let i = 0; i < settings.participantCount; i++) {
     const st = roomState.studentStates[i];
     const rec = recByPlayer[i];
+    const isVisible = showAllSeats || (st && (st.online || st.status === "active" || st.status === "done" || st.status === "timeout")) || Boolean(rec);
+    if (!isVisible) continue;
+    renderedCount++;
+
     const card = document.createElement("div");
     let cls = "player-card";
     let statusHtml = "<span>⏳ 未搶答</span>";
@@ -3291,6 +3487,13 @@ function renderScoreboard() {
       card.querySelector(".player-status").appendChild(playBtn);
     }
     grid.appendChild(card);
+  }
+
+  if (renderedCount === 0) {
+    grid.innerHTML = `<div class="logged-empty">尚無學生登入！請點上方「📱 學生掃碼登入 (QR Code)」讓學生加入（只會顯示已登入的座號）。</div>`;
+  }
+  if (roundChartVisible) {
+    renderRoundBarChart();
   }
 }
 
@@ -3436,6 +3639,14 @@ function resetRoomForQuestion(clearOnline = false) {
     roundVersion: roomState.roundVersion + 1,
     studentStates: preservedStates
   };
+  roundChartVisible = false;
+  const chartPanel = document.getElementById("round-bar-chart");
+  if (chartPanel) chartPanel.classList.remove("show");
+  const chartBtn = document.getElementById("toggle-chart-btn");
+  if (chartBtn) {
+    chartBtn.textContent = "📊 顯示本題答題長條圖";
+    chartBtn.classList.remove("active");
+  }
   renderTeacherQuestion();
   renderTeacherFlowPanel();
   renderScoreboard();
@@ -3984,7 +4195,7 @@ function renderStudentView() {
   phaseBox.style.display = "block";
   phaseBox.className = "stu-phase-box";
 
-  const rem = roomState.phaseEndsAt ? Math.max(0, Math.ceil((roomState.phaseEndsAt - Date.now()) / 1000)) : 0;
+  const rem = roomState.phaseEndsAt ? Math.max(0, Math.ceil((roomState.phaseEndsAt - getSyncedNow()) / 1000)) : 0;
   const stuReadBox = document.getElementById("stu-reading-question");
   const curQ = getCurrentQuestion();
   if (stuReadBox && curQ) {
@@ -4004,16 +4215,16 @@ function renderStudentView() {
     phaseBox.classList.add("reading");
     title.textContent = "📖 讀題時間！請閱讀下方題目";
     bigNum.textContent = rem;
-    sub.textContent = "10 秒後自動開始 3 秒倒數搶答！";
+    sub.textContent = "讀題鎖定中，等 3 秒倒數結束變成綠色才能搶答！";
     buzzBtn.disabled = true;
-    buzzBtn.textContent = rem > 0 ? "🔒 讀題中，請稍候" : "⏳ 即將倒數搶答...";
+    buzzBtn.textContent = rem > 0 ? `🔒 讀題鎖定中 (${rem}s)` : "⏳ 即將倒數 3 秒...";
   } else if (roomState.phase === "countdown") {
     phaseBox.classList.add("countdown");
-    title.textContent = "🚦 預備搶答！";
+    title.textContent = "🚦 預備搶答！（3 秒倒數）";
     bigNum.textContent = rem > 0 ? rem : "GO!";
-    sub.textContent = "手準備好，等變成綠色就按！";
+    sub.textContent = "按鈕仍鎖定中，等變成綠色就能立刻搶答！";
     buzzBtn.disabled = true;
-    buzzBtn.textContent = "⏳ 預備...";
+    buzzBtn.textContent = rem > 0 ? `🔒 倒數 ${rem} 秒...` : "⏳ 開放中...";
   } else if (roomState.phase === "buzzing") {
     phaseBox.classList.add("buzzing");
     title.textContent = "🟢 搶答開放中！";
@@ -4024,9 +4235,44 @@ function renderStudentView() {
   } else {
     title.textContent = "👀 等待老師開始讀題";
     bigNum.textContent = "--";
-    sub.textContent = "老師按下「開始 10 秒讀題」後，這裡會顯示題目！";
+    sub.textContent = "老師按下「開始 10 秒讀題」後，這裡會顯示題目！（若畫面卡住請按上方「🔄 再次讀題 / 同步」）";
     buzzBtn.disabled = true;
     buzzBtn.textContent = "🔒 尚未開放搶答";
+  }
+}
+
+async function studentRetrySync() {
+  showToast("🔄 正在重新同步題目...");
+  try {
+    if (fbEnabled && fbDb) {
+      const snap = await getFirebaseRoomRef().once("value");
+      const val = snap.val();
+      if (val) {
+        applyRemoteRoomPayload({
+          roomState: {
+            ...(val.meta || {}),
+            studentStates: val.students || {}
+          },
+          scores: val.scores || new Array(20).fill(0)
+        });
+      }
+      if (stuSeatIdx !== null) {
+        const mySt = roomState.studentStates[stuSeatIdx] || {};
+        fbPushStudentState(stuSeatIdx, {
+          ...mySt,
+          online: true,
+          playerName: settings.playerNames[stuSeatIdx] || mySt.playerName || ""
+        });
+      }
+    } else {
+      await pollCloudState();
+    }
+    if (currentPart === 1 && getCurrentQuestion()) {
+      speakPrompt();
+    }
+    showToast("✅ 已重新同步並重讀題目！");
+  } catch (e) {
+    showToast("⚠️ 同步失敗，請再點一次「再次讀題 / 同步」");
   }
 }
 
@@ -5153,7 +5399,7 @@ function resetGame() {
   showToast("🔄 已開啟新場次，分數與學生登入狀態已全部清空！");
 }
 
-// Live tick loop (keeps per-student 20s countdown updated on teacher monitor & student phase countdown smooth)
+// Live tick loop (keeps per-student 20s countdown updated on teacher monitor & student phase countdown silky smooth)
 teacherTickInterval = setInterval(() => {
   if (currentRole === "teacher") {
     const { allFinished } = getStudentStatusSummary();
@@ -5165,7 +5411,7 @@ teacherTickInterval = setInterval(() => {
       renderStudentView();
     }
   }
-}, 500);
+}, 200);
 
 // Init
 loadSettings();
